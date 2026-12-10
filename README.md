@@ -81,7 +81,7 @@ Copy `.env.example` to `backend/.env` and configure the required environment var
 | `ELASTICSEARCH_URL` | Elasticsearch service URL |
 | `ELASTICSEARCH_INDEX` | Elasticsearch index name |
 
-**Security:** Environment files must remain local and must not be committed to the Git repository.
+**Security:** Environment files must remain local and must not be committed to the Git repository. Use `.env.example` to document required configuration without exposing credentials.
 
 ### Database Initialization
 
@@ -271,7 +271,7 @@ Campaign status is updated based on the delivery results of its associated email
 
 ### Frontend
 
-The application contains 13 connected pages and workflows.
+The application provides the following connected pages and workflows:
 
 | Module | Functionality |
 |---|---|
@@ -310,7 +310,7 @@ The application contains 13 connected pages and workflows.
 
 ## 6. Testing and Verification
 
-The following verification activities have been reported as completed.
+The following verification activities have been reported as completed:
 
 | Verification | Result |
 |---|---|
@@ -344,51 +344,7 @@ The backend unit/API tests use mocked external dependencies. The Redis and BullM
 
 ---
 
-## 7. Repository and Submission
-
-The project should be maintained in a private GitHub repository for the internship review.
-
-### Repository Preparation
-
-Before committing:
-
-1. Confirm that `.env` and `backend/.env` are excluded through `.gitignore`.
-2. Check that credentials, tokens, and encryption keys are not staged.
-3. Review the files included in the commit.
-4. Ensure that the README and supporting documentation are present.
-
-### Git Commands
-
-```powershell
-git init
-git add .
-git status
-git commit -m "Initial commit: ReachInbox Email Scheduler"
-git branch -M main
-git remote add origin https://github.com/<your-username>/<private-repo>.git
-git push -u origin main
-```
-
-Keep the repository private and provide reviewer access to:
-
-- `Mitrajit`
-- `Yadav036`
-
-### Documentation
-
-The project documentation is organized as follows:
-
-- `README.md` — Project overview and setup instructions
-- `docs/architecture.md` — System architecture
-- `docs/API.md` — REST API reference
-- `docs/setup.md` — Environment and installation guide
-- `docs/testing.md` — Testing instructions
-- `docs/demo-checklist.md` — Demonstration checklist
-- `docs/submission-checklist.md` — Final submission requirements
-
----
-
-## 8. Conclusion
+## 7. Conclusion
 
 The core ReachInbox Email Scheduler application has been implemented with campaign management, recipient imports, persistent email scheduling, background processing, rate limiting, delivery tracking, and recovery mechanisms.
 
