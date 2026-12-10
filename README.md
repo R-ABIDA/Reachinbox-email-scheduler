@@ -124,7 +124,7 @@ Configure the SMTP variables in `backend/.env` using an Ethereal test account.
 
 Email connectivity can be checked through:
 
-```text
+```text 
 GET http://localhost:4000/api/email/verify
 ```
 
