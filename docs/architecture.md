@@ -1,6 +1,6 @@
 # Architecture Overview — ReachInbox Email Scheduler
 
-## 1. High-Level System Architecture
+## 1. High-Level System Architecture 
 
 ReachInbox Email Scheduler follows a decoupled, reliability-first architecture separating the React SPA frontend, Express REST API server, PostgreSQL (Neon/local) source of truth, Redis + BullMQ durable job scheduler, and dedicated background worker process.
 
