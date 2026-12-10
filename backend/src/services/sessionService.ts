@@ -78,23 +78,33 @@ export class SessionService {
     return JSON.parse(raw) as OAuthStatePayload;
   }
 
+  private getCookieOptions() {
+    const isHttps = env.FRONTEND_URL.startsWith('https://');
+    let isCrossOrigin = false;
+    try {
+      isCrossOrigin = new URL(env.FRONTEND_URL).origin !== new URL(env.BACKEND_URL).origin;
+    } catch {
+      isCrossOrigin = false;
+    }
+    const secure = env.isProduction && isHttps;
+    const sameSite: 'none' | 'lax' = secure && isCrossOrigin ? 'none' : 'lax';
+    return {
+      httpOnly: true,
+      secure,
+      sameSite,
+      path: '/',
+    };
+  }
+
   setSessionCookie(res: Response, sessionId: string): void {
     res.cookie(env.SESSION_COOKIE_NAME, sessionId, {
-      httpOnly: true,
-      secure: env.isProduction,
-      sameSite: 'lax',
+      ...this.getCookieOptions(),
       maxAge: env.SESSION_TTL_SECONDS * 1000,
-      path: '/',
     });
   }
 
   clearSessionCookie(res: Response): void {
-    res.clearCookie(env.SESSION_COOKIE_NAME, {
-      httpOnly: true,
-      secure: env.isProduction,
-      sameSite: 'lax',
-      path: '/',
-    });
+    res.clearCookie(env.SESSION_COOKIE_NAME, this.getCookieOptions());
   }
 }
 
