@@ -1,43 +1,92 @@
 # ReachInbox Email Scheduler
 
-A full-stack email campaign scheduling platform built with React, TypeScript, Express, PostgreSQL (Neon + Prisma), Redis, BullMQ, Nodemailer (Ethereal SMTP), Google OAuth 2.0 (PKCE), Slack OAuth/Web API, and Elasticsearch.
+**Full-Stack Email Campaign Management and Scheduling Platform**
+
+## Project Overview
+
+ReachInbox Email Scheduler is a full-stack application designed to manage email campaigns, organize recipient lists, schedule email delivery, and monitor delivery activity.
+
+The platform combines a React and TypeScript frontend with a Node.js and Express backend. PostgreSQL provides persistent data storage, while Redis and BullMQ manage background job processing and scheduled email delivery.
+
+Additional integrations include Google OAuth 2.0, Slack, Elasticsearch, and Nodemailer with Ethereal SMTP for email testing.
+
+### Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Node.js, Express, TypeScript |
+| Database | PostgreSQL, Neon, Prisma ORM |
+| Queue Processing | Redis, BullMQ |
+| Email Service | Nodemailer, Ethereal SMTP |
+| Authentication | Google OAuth 2.0 with PKCE |
+| Notifications | Slack OAuth and Web API |
+| Search | Elasticsearch |
+| Testing | Vitest |
+| Infrastructure | Docker Compose |
 
 ---
 
-## 1. Backend Setup
+## 1. Backend Configuration
 
 ### Prerequisites
-- Node.js 20+ (verified on v24.14.1)
-- npm 10+
-- PostgreSQL (Neon or local Docker PostgreSQL 16)
-- Redis 7+ (via Docker Compose or local Redis)
-- Optional: Elasticsearch 8+ (for `/api/search/emails`), Google OAuth credentials, Slack OAuth credentials, Ethereal SMTP credentials
 
-### Installing Dependencies
+The following software and services are required:
+
+- Node.js 20 or later
+- npm 10 or later
+- PostgreSQL 16 or a Neon PostgreSQL database
+- Redis 7 or later
+- Docker and Docker Compose
+- Elasticsearch 8 or later (optional, required for email search)
+- Google OAuth and Slack application credentials (required for live authentication and notifications)
+
+### Install Dependencies
+
+Run the following command from the project root:
+
 ```powershell
 npm --prefix backend install
 ```
 
-### Environment Variables
-Copy [.env.example](.env.example) to `backend/.env` (never commit `.env`):
-- `DATABASE_URL`: Pooled PostgreSQL / Neon connection string (append `&schema=scheduler` if sharing a Neon database)
-- `DIRECT_URL`: Direct PostgreSQL / Neon connection string used by Prisma migrations
-- `REDIS_URL`: Redis connection URL (e.g. `redis://localhost:6379`)
-- `PORT`: Backend API port (default `4000`)
-- `FRONTEND_URL`: Frontend origin for CORS & OAuth redirects (`http://localhost:5173`)
-- `BACKEND_URL`: Backend origin (`http://localhost:4000`)
-- `SESSION_SECRET`: 32+ character secret for session security
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`: Google OAuth 2.0 Web Client (`http://localhost:4000/api/auth/google/callback`)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`: Ethereal SMTP settings
-- `WORKER_CONCURRENCY`: BullMQ worker concurrency (default `5`)
-- `DEFAULT_MIN_DELAY_SECONDS`: Minimum inter-email delay default (`2`)
-- `DEFAULT_HOURLY_LIMIT`: Default hourly sending limit (`100`)
-- `OUTBOX_POLL_INTERVAL_MS`: Outbox polling interval in ms (default `5000`)
-- `RECONCILE_INTERVAL_MS`: Missing/stale job reconciliation interval in ms (default `30000`)
-- `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_CALLBACK_URL`, `SLACK_TOKEN_ENCRYPTION_KEY`: Slack OAuth credentials + 64-char hex AES-256-GCM key
-- `ELASTICSEARCH_URL`, `ELASTICSEARCH_INDEX`: Elasticsearch URL (`http://localhost:9200`) & index (`reachinbox_emails`)
+### Environment Configuration
 
-### PostgreSQL / Neon & Database Migrations
+Copy `.env.example` to `backend/.env` and configure the required environment variables.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Pooled PostgreSQL connection |
+| `DIRECT_URL` | Direct PostgreSQL connection for migrations |
+| `REDIS_URL` | Redis connection URL |
+| `PORT` | Backend API port |
+| `FRONTEND_URL` | Frontend application origin |
+| `BACKEND_URL` | Backend application origin |
+| `SESSION_SECRET` | Session security key |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `GOOGLE_CALLBACK_URL` | Google OAuth callback URL |
+| `SMTP_HOST` | SMTP server hostname |
+| `SMTP_PORT` | SMTP server port |
+| `SMTP_USER` / `SMTP_PASS` | SMTP authentication |
+| `SMTP_FROM` | Sender email address |
+| `WORKER_CONCURRENCY` | Background worker concurrency |
+| `DEFAULT_MIN_DELAY_SECONDS` | Minimum delay between email attempts |
+| `DEFAULT_HOURLY_LIMIT` | Default hourly sending limit |
+| `OUTBOX_POLL_INTERVAL_MS` | Outbox processing interval |
+| `RECONCILE_INTERVAL_MS` | Queue reconciliation interval |
+| `SLACK_CLIENT_ID` | Slack OAuth client ID |
+| `SLACK_CLIENT_SECRET` | Slack OAuth client secret |
+| `SLACK_CALLBACK_URL` | Slack OAuth callback URL |
+| `SLACK_TOKEN_ENCRYPTION_KEY` | AES-256-GCM encryption key |
+| `ELASTICSEARCH_URL` | Elasticsearch service URL |
+| `ELASTICSEARCH_INDEX` | Elasticsearch index name |
+
+**Security:** Environment files must remain local and must not be committed to the Git repository.
+
+### Database Initialization
+
+Execute the following commands:
+
 ```powershell
 npm --prefix backend run prisma:validate
 npm --prefix backend run prisma:generate
@@ -45,26 +94,57 @@ npm --prefix backend run prisma:migrate:deploy
 npm --prefix backend run prisma:migrate:status
 ```
 
-### Redis & Elasticsearch Setup
+These commands validate the Prisma schema, generate the Prisma Client, apply pending migrations, and report the database migration status.
+
+### Redis and Elasticsearch
+
+Start the required services using Docker Compose:
+
 ```powershell
 docker compose up -d redis elasticsearch
+```
+
+Verify Redis connectivity:
+
+```powershell
 docker exec reachinbox-redis redis-cli ping
 ```
-*(If using local Docker PostgreSQL instead of Neon, run `docker compose up -d postgres`.)*
 
-### Ethereal SMTP Configuration
-1. Create a test inbox at https://ethereal.email/create (or use `nodemailer.createTestAccount()`).
-2. Set `SMTP_HOST=smtp.ethereal.email`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` in `backend/.env`.
-3. Verify connectivity at `GET http://localhost:4000/api/email/verify` or in **App Settings** (`/settings`).
+The expected response is:
 
-### Starting Express API Server & BullMQ Worker
-Run the API server and background worker in separate terminals:
+```text
+PONG
+```
+
+### Email Service Configuration
+
+The development environment uses Ethereal Email to capture test messages without delivering them to real recipients.
+
+Configure the SMTP variables in `backend/.env` using an Ethereal test account.
+
+Email connectivity can be checked through:
+
+```text
+GET http://localhost:4000/api/email/verify
+```
+
+The application also provides SMTP verification through the Settings page.
+
+### Start Backend Services
+
+Run the Express API and BullMQ worker in separate terminals:
+
 ```powershell
-# Development (hot-reload)
 npm run dev:backend
-npm run dev:worker
+```
 
-# Production build & run
+```powershell
+npm run dev:worker
+```
+
+For production execution:
+
+```powershell
 npm --prefix backend run build
 npm --prefix backend start
 npm --prefix backend run start:worker
@@ -72,126 +152,248 @@ npm --prefix backend run start:worker
 
 ---
 
-## 2. Frontend Setup
+## 2. Frontend Configuration
 
-### Installing Dependencies
+### Install Dependencies
+
 ```powershell
 npm --prefix frontend install
 ```
 
-### Frontend Environment Configuration
-Optionally configure `VITE_API_BASE_URL` in `.env` (defaults to `http://localhost:4000/api` in `frontend/src/services/api.ts`).
+### API Configuration
 
-### Connecting Frontend APIs to Backend
-`frontend/src/services/api.ts` creates an Axios instance (`apiClient`) with `withCredentials: true` so HTTP-only session cookies (`reachinbox_sid`) are sent automatically to Express (`cors({ origin: env.FRONTEND_URL, credentials: true })`), and `vite.config.ts` proxies `/api` to `http://localhost:4000` during Vite dev.
+The frontend communicates with the backend through the Axios API client.
 
-### Starting the Vite Development Server
+The default API endpoint is:
+
+```text
+http://localhost:4000/api
+```
+
+The frontend uses credential-enabled requests to maintain authenticated sessions through HTTP-only cookies.
+
+During development, Vite proxies API requests to the Express backend.
+
+### Start the Frontend
+
 ```powershell
 npm run dev:frontend
 ```
-Open http://localhost:5173 in your browser.
+
+Open the application:
+
+```text
+http://localhost:5173
+```
 
 ---
 
-## 3. Architecture Explanation
+## 3. System Architecture
 
-1. **How email scheduling works**:
-   When a user creates a campaign (`POST /api/emails/campaigns`), `CampaignService` validates recipients (from uploaded leads and/or manual emails), assigns staggered timestamps (`scheduledFor = startTime + sequenceNumber * delaySeconds`), and saves `EmailCampaign` + individual `Email` rows in PostgreSQL. When scheduled (`POST /api/emails/campaigns/:id/schedule`), a single PostgreSQL transaction transitions the campaign from `DRAFT` to `SCHEDULED` and writes `OutboxEvent` records (`EMAIL_SCHEDULE` and `ELASTICSEARCH_INDEX`).
-2. **How BullMQ and Redis process scheduled jobs**:
-   `OutboxService` publishes each `EMAIL_SCHEDULE` outbox event to the BullMQ queue (`reachinbox-email-delivery`) with `delay = Math.max(0, scheduledFor - Date.now())` and transitions `Email.status` to `SCHEDULED`. Redis persists the delayed sorted set, and BullMQ moves jobs to active when their scheduled timestamp arrives—without any cron jobs or in-memory timers.
-3. **How scheduled jobs survive application restarts**:
-   All campaign, email, delivery attempt, and outbox state lives durably in PostgreSQL, while BullMQ delayed jobs persist in Redis (`--appendonly yes --maxmemory-policy noeviction` in `docker-compose.yml`). Restarting the API server or worker does not reset or lose pending/future jobs.
-4. **How pending jobs are recovered**:
-   On worker startup (`backend/src/worker.ts`) and every `RECONCILE_INTERVAL_MS` (default 30s), `OutboxService.processPendingEvents()` flushes unpublished `OutboxEvent` rows (retrying failures with exponential backoff) and `OutboxService.reconcileMissingAndStaleJobs()` inspects active PostgreSQL `Email` rows (`PENDING`, `SCHEDULED`, stale `PROCESSING`), re-enqueuing any missing BullMQ jobs and logging `AMBIGUOUS_CRASH` for interrupted in-flight attempts.
-5. **How rate limiting works**:
-   Before any SMTP attempt, `emailWorker.ts` calls `rateLimiterService.reserveSendingSlot()`, which executes an atomic Redis Lua script (`RESERVE_SLOT_LUA`) keyed by sender (`email.senderAccountId || userId`) and UTC hour bucket (`reachinbox:rl:hour:<scope>:<YYYYMMDDHH>`). When the hourly limit is reached, the job is not dropped or failed—it records a `DEFERRED_RATE_LIMIT` attempt + `RateLimitEvent`, updates `scheduledFor`, triggers a deduplicated Slack alert (if connected), and reschedules into the next UTC hour window via `job.moveToDelayed(...)` + `DelayedError`. Retries pass through the exact same Lua script so they never bypass limits.
-6. **How minimum email delay works**:
-   The same Redis Lua script checks `reachinbox:rl:last:<scope>` against `delaySeconds * 1000` (default `DEFAULT_MIN_DELAY_SECONDS=2`). If another SMTP attempt occurred too recently across any worker, the job is deferred via `job.moveToDelayed(...)` for the exact remaining milliseconds.
-7. **How worker concurrency is controlled**:
-   `createEmailWorker()` configures `concurrency: env.WORKER_CONCURRENCY` (default `5`), and Redis Lua ensures concurrent workers atomically serialize capacity reservations and inter-send delays without exceeding limits.
-8. **How duplicate email scheduling is prevented**:
-   - Database unique constraints: `EmailCampaign.idempotencyKey`, `Email.idempotencyKey`, `Email(campaignId, recipientEmail)`, `OutboxEvent.idempotencyKey`.
-   - Deterministic BullMQ job IDs (`email_<emailId>`) and `enqueueEmailJob()` active/completed state check prevent duplicate queued jobs.
-   - Optimistic campaign schedule transition (`WHERE id = ... AND status = 'DRAFT'`) returns `409 Conflict` if scheduled twice.
-   - Optimistic email claim (`WHERE id = ... AND status IN ('PENDING', 'SCHEDULED')`) prevents concurrent workers from sending the same email twice.
-9. **How delivery attempts and statuses are stored**:
-   Every attempt creates an `EmailDeliveryAttempt` row (`STARTED`, `SENT`, `RETRYABLE_ERROR`, `PERMANENT_ERROR`, `DEFERRED_RATE_LIMIT`, or `AMBIGUOUS_CRASH`) with worker ID, timestamps, error codes/messages, `providerMessageId`, and `etherealPreviewUrl`. `Email.status` tracks `PENDING`, `SCHEDULED`, `PROCESSING`, `SENT`, and `FAILED`, and `refreshCampaignStatus()` rolls up campaign completion (`PROCESSING`, `COMPLETED`, `PARTIAL_FAILURE`, `FAILED`).
+### Email Campaign Scheduling
 
-### Behavior Under Load (1000+ Emails Scheduled at Once)
-- Campaign creation writes all `Email` rows in one PostgreSQL transaction; scheduling writes `OutboxEvent` rows atomically.
-- `OutboxService` flushes events in batches (`50` per cycle) into BullMQ with deterministic job IDs.
-- Concurrent workers consume ready jobs and reserve capacity via atomic Redis Lua.
-- Once a sender hits its `hourlyLimit`, remaining jobs are cleanly deferred (`moveToDelayed`) into subsequent UTC hour windows while sending one deduplicated Slack notification per hour window.
+Campaign creation begins through the campaign API. The backend validates recipient information, calculates individual delivery schedules, and stores campaign and email records in PostgreSQL.
 
----
+When a campaign is scheduled, the application updates its status and creates corresponding outbox events within a database transaction.
 
-## 4. Feature Mapping
+### Background Job Processing
 
-### Backend (`backend/src/`)
-- **Scheduler**: BullMQ delayed jobs (`queues/emailQueue.ts`, `workers/emailWorker.ts`).
-- **Persistence**: PostgreSQL / Neon + Prisma models (`prisma/schema.prisma`, `services/campaignService.ts`).
-- **Rate limiting**: Atomic Redis Lua hourly quota + minimum inter-attempt delay + duplicate reservation guard (`services/rateLimiterService.ts`).
-- **Worker concurrency**: Configurable `WORKER_CONCURRENCY` in `createEmailWorker()` (`workers/emailWorker.ts`).
-- **Email delivery**: Nodemailer SMTP + Ethereal preview URLs + multi-sender `SenderAccount` support (`integrations/smtpTransport.ts`, `services/senderService.ts`).
-- **Retry handling**: Permanent 5xx vs retryable error classification + BullMQ exponential backoff (`integrations/smtpTransport.ts`, `workers/emailWorker.ts`).
-- **Restart recovery**: PostgreSQL `OutboxEvent` publisher + startup & periodic reconciliation (`services/outboxService.ts`, `worker.ts`).
-- **Authentication**: Google OAuth 2.0 + PKCE (`S256`) + Redis single-use state + HTTP-only cookies (`controllers/authController.ts`, `integrations/googleOAuth.ts`, `services/sessionService.ts`, `middleware/auth.ts`).
-- **Lead upload**: `.csv` (`csv-parse`) & `.txt` parsing, normalization, validation, deduplication (`utils/leadParser.ts`, `services/leadService.ts`, `routes/leadRoutes.ts`).
-- **Slack integration**: Slack OAuth v2, AES-256-GCM encrypted bot tokens, channel ID validation, deduplicated rate-limit notifications (`integrations/slackService.ts`, `controllers/slackController.ts`).
-- **Elasticsearch search**: Index mapping creation, idempotent indexing via outbox, user-scoped search/filter/sort/pagination (`integrations/elasticsearchService.ts`, `routes/searchRoutes.ts`).
+The outbox publisher transfers email scheduling events to the BullMQ queue.
 
-### Frontend (`frontend/src/`)
-- **Google login**: `/login` (`pages/LoginPage.tsx`) + top-header user profile & Logout (`layouts/AppLayout.tsx`).
-- **Dashboard**: `/dashboard` (`pages/DashboardPage.tsx`) with KPI totals, live BullMQ queue counts, Scheduled/Sent tabs, and **Compose New Email** CTA.
-- **Inbox**: `/inbox` (`pages/EmailListPage.tsx`) split email-client view with preview pane & attempt timeline (`components/EmailDetailPane.tsx`).
-- **Compose email & Campaign creation**: `/compose`, `/campaigns/new`, `/campaigns/:id/edit` (`pages/ComposeCampaignPage.tsx`) with sender selection, inline CSV/TXT upload, lead selection, message preview, and scheduling limits.
-- **Scheduled emails**: `/scheduled` (`pages/EmailListPage.tsx` with `fixedStatus="SCHEDULED"`).
-- **Sent emails**: `/sent` (`pages/EmailListPage.tsx` with `fixedStatus="SENT"`).
-- **Failed emails**: `/failed` (`pages/EmailListPage.tsx` with `fixedStatus="FAILED"`).
-- **Lead upload**: `/leads` (`pages/LeadsPage.tsx`) with upload progress, detailed summary, invalid row table, search, pagination, and delete confirmation.
-- **Search and filters**: `/search` (`pages/SearchPage.tsx` powered by Elasticsearch) + status/search filters on Inbox & Campaigns.
-- **Campaign details**: `/campaigns` & `/campaigns/:id` (`pages/CampaignsListPage.tsx`, `pages/CampaignDetailPage.tsx`).
-- **Settings**: `/settings` (`pages/SettingsPage.tsx`) for system health, SMTP test send, and manual reconciliation + `/settings/slack` (`pages/SlackSettingsPage.tsx`) for Slack OAuth & channel management.
+Each email is represented by a delayed job with a deterministic job ID. Redis maintains the delayed jobs until their scheduled execution time.
 
----
+This design separates campaign persistence from background email processing.
 
-## 5. Assumptions, Shortcuts & Trade-offs
+### Persistence and Restart Recovery
 
-- **Ethereal SMTP in development**: Local testing uses Ethereal Email (`smtp.ethereal.email`), which captures test messages without sending real external mail.
-- **External OAuth credentials required**: Live Google login requires `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, and live Slack alerts require `SLACK_CLIENT_ID`/`SLACK_CLIENT_SECRET` (plus an HTTPS callback tunnel if Slack rejects `http://localhost`).
-- **Elasticsearch service dependency**: Search (`/search`, `/api/search/emails`) requires a running Elasticsearch instance; when unavailable, the API explicitly returns `503 Service Unavailable` rather than mock results.
-- **PostgreSQL as source of truth**: All campaign/email state and outbox events live in PostgreSQL; Redis & BullMQ execute background scheduling.
-- **Exactly-once SMTP limitation**: Because SMTP delivery and PostgreSQL commits cannot share a two-phase transaction, strictly guaranteed exactly-once SMTP delivery across arbitrary mid-send crashes is impossible. Practical duplicate-risk mitigation is implemented via optimistic row claiming, deterministic job IDs, `SENT` short-circuiting, and `AMBIGUOUS_CRASH` attempt recording.
-- **Fixed UTC hour rate-limit window**: Hourly quotas reset on UTC hour boundaries (`YYYYMMDDHH`) rather than a sliding 60-minute window, trading sub-hour smoothing for atomic O(1) Redis Lua performance.
-- **Figma visual reference**: The provided Figma design link requires Figma authentication and could not be inspected visually; the UI implements a clean email-client layout matching the stated functional workflow.
-- **Windows Rollup WASM override**: `package.json` includes `"overrides": { "rollup": "npm:@rollup/wasm-node@^4.70.0" }` so Vite/Vitest run cleanly on Windows environments with Application Control policies blocking unsigned `.node` native addons.
+PostgreSQL stores campaign details, email records, delivery attempts, and outbox events. Redis maintains BullMQ queue data and delayed jobs.
+
+The application also includes startup and periodic reconciliation mechanisms to identify unpublished outbox events, missing queue jobs, and stale processing records.
+
+This allows pending work to be recovered following API or worker restarts, subject to the availability and persistence configuration of PostgreSQL and Redis.
+
+### Rate Limiting
+
+Email sending capacity is controlled through an atomic Redis Lua script.
+
+The rate limiter enforces:
+
+- Configurable hourly sending quotas.
+- Minimum intervals between email attempts.
+- Duplicate reservation protection.
+- Deferred processing when sending limits are reached.
+
+Jobs that exceed the configured hourly quota are rescheduled rather than discarded.
+
+### Worker Concurrency
+
+BullMQ worker concurrency is configurable through `WORKER_CONCURRENCY`.
+
+Redis-based atomic reservations coordinate sending capacity across workers, helping maintain the configured sending limits.
+
+### Duplicate Scheduling Protection
+
+Duplicate processing is mitigated through:
+
+- Database uniqueness constraints.
+- Deterministic BullMQ job identifiers.
+- Campaign scheduling state validation.
+- Optimistic email status updates.
+- Duplicate job checks before enqueueing.
+
+### Delivery Tracking
+
+Each delivery attempt is recorded in the `EmailDeliveryAttempt` table.
+
+The application tracks attempt status, timestamps, worker information, error details, provider message IDs, and Ethereal preview URLs where available.
+
+Campaign status is updated based on the delivery results of its associated emails.
 
 ---
 
-## 6. Private GitHub Repository & Reviewer Access Instructions
+## 4. Feature Implementation
 
-1. Verify `.env` and `backend/.env` are excluded (`git status` should never list `.env` files).
-2. Create a **private** repository on GitHub (do not make it public).
-3. Push the workspace from `d:\ReachInbox-Email-Scheduler`:
-   ```powershell
-   git init
-   git add .
-   git status   # Confirm NO .env or secret files are staged
-   git commit -m "Initial commit: ReachInbox Email Scheduler"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/<private-repo>.git
-   git push -u origin main
-   ```
-4. Grant collaborator access on GitHub (**Settings → Collaborators → Add people**) to both reviewers:
-   - **`Mitrajit`**
-   - **`Yadav036`**
+### Backend
+
+| Feature | Implementation |
+|---|---|
+| Campaign Scheduling | BullMQ delayed jobs |
+| Data Persistence | PostgreSQL, Neon and Prisma |
+| Rate Limiting | Redis Lua-based reservations |
+| Worker Management | Configurable BullMQ concurrency |
+| Email Delivery | Nodemailer and SMTP |
+| Retry Management | Error classification and exponential backoff |
+| Restart Recovery | PostgreSQL outbox and queue reconciliation |
+| Authentication | Google OAuth 2.0 with PKCE |
+| Lead Management | CSV/TXT parsing and validation |
+| Slack Notifications | Slack OAuth and encrypted token storage |
+| Email Search | Elasticsearch indexing and search |
+
+### Frontend
+
+The application contains 13 connected pages and workflows.
+
+| Module | Functionality |
+|---|---|
+| Login | Google authentication |
+| Dashboard | Campaign statistics and queue information |
+| Inbox | Email listing and delivery details |
+| Compose | Email composition and campaign creation |
+| Scheduled | Scheduled email management |
+| Sent | Successfully processed emails |
+| Failed | Failed delivery records |
+| Leads | Recipient import and management |
+| Campaigns | Campaign listing and details |
+| Search | Email search and filtering |
+| Settings | Service health and SMTP verification |
+| Slack Settings | Slack connection and channel management |
 
 ---
 
-## Documentation Index
-- [Architecture Overview](docs/architecture.md)
-- [REST API Reference](docs/API.md)
-- [Setup & Configuration Guide](docs/setup.md)
-- [Testing Guide](docs/testing.md)
-- [Demo Checklist & 5-Min Script](docs/demo-checklist.md)
-- [Final Submission Checklist](docs/submission-checklist.md)
+## 5. Assumptions and Technical Trade-offs
+
+**Development email delivery:** Ethereal SMTP is used for development and testing. It captures messages for inspection rather than sending them to actual recipients.
+
+**External authentication:** Live Google and Slack authentication require valid application credentials and configured callback URLs.
+
+**Elasticsearch dependency:** Email search requires an available Elasticsearch instance. When the service is unavailable, the API returns an appropriate service-unavailable response rather than fabricated search results.
+
+**Database source of truth:** PostgreSQL stores the application's persistent campaign and email state. Redis and BullMQ support background scheduling and execution.
+
+**Email delivery guarantees:** SMTP delivery and PostgreSQL transactions cannot participate in a shared atomic transaction. Consequently, strict exactly-once delivery cannot be guaranteed across every possible failure scenario. The application uses job deduplication, optimistic status updates, and interrupted-attempt tracking to reduce duplicate delivery risk.
+
+**Rate-limit strategy:** Hourly sending limits use fixed UTC hour windows rather than a sliding 60-minute window.
+
+**Design reference:** The supplied Figma reference requires authorized access. Visual equivalence has not been independently verified.
+
+---
+
+## 6. Testing and Verification
+
+The following verification activities have been reported as completed.
+
+| Verification | Result |
+|---|---|
+| Backend TypeScript build | Passed |
+| Backend unit/API tests | 26/26 passed |
+| Redis/BullMQ integration tests | 3/3 passed |
+| Frontend production build | Passed |
+| Frontend ESLint | Passed |
+| Frontend tests | 2/2 passed |
+| Prisma schema validation | Passed |
+| Prisma Client generation | Completed |
+| Neon database migration | Applied |
+| Neon database connectivity | Verified |
+| Database migration status | Up to date |
+| Docker Compose configuration | Validated |
+| Redis connectivity | Passed |
+| Ethereal SMTP verification | Passed |
+| Ethereal test email | Successfully generated |
+
+### Outstanding Integration Verification
+
+The following items require additional testing:
+
+- **Google OAuth:** Live login requires valid Google OAuth credentials.
+- **Slack:** Live workspace authorization and message delivery require Slack application credentials.
+- **Elasticsearch:** Live search verification requires a running Elasticsearch instance.
+- **PostgreSQL CRUD integration tests:** A dedicated integration-test run against a test database remains outstanding.
+- **Figma comparison:** Visual comparison requires authorized access to the supplied design.
+
+The backend unit/API tests use mocked external dependencies. The Redis and BullMQ integration tests were run against a live Redis instance. These test results should be interpreted separately.
+
+---
+
+## 7. Repository and Submission
+
+The project should be maintained in a private GitHub repository for the internship review.
+
+### Repository Preparation
+
+Before committing:
+
+1. Confirm that `.env` and `backend/.env` are excluded through `.gitignore`.
+2. Check that credentials, tokens, and encryption keys are not staged.
+3. Review the files included in the commit.
+4. Ensure that the README and supporting documentation are present.
+
+### Git Commands
+
+```powershell
+git init
+git add .
+git status
+git commit -m "Initial commit: ReachInbox Email Scheduler"
+git branch -M main
+git remote add origin https://github.com/<your-username>/<private-repo>.git
+git push -u origin main
+```
+
+Keep the repository private and provide reviewer access to:
+
+- `Mitrajit`
+- `Yadav036`
+
+### Documentation
+
+The project documentation is organized as follows:
+
+- `README.md` — Project overview and setup instructions
+- `docs/architecture.md` — System architecture
+- `docs/API.md` — REST API reference
+- `docs/setup.md` — Environment and installation guide
+- `docs/testing.md` — Testing instructions
+- `docs/demo-checklist.md` — Demonstration checklist
+- `docs/submission-checklist.md` — Final submission requirements
+
+---
+
+## 8. Conclusion
+
+The core ReachInbox Email Scheduler application has been implemented with campaign management, recipient imports, persistent email scheduling, background processing, rate limiting, delivery tracking, and recovery mechanisms.
+
+The frontend and backend builds, automated test suites, database migration, Redis/BullMQ integration checks, and Ethereal SMTP verification have been reported as successful.
+
+Live verification of Google OAuth, Slack, Elasticsearch, and additional PostgreSQL integration tests remains outstanding.
+
+The project is prepared for final technical review and internship submission, subject to completion of the remaining integration checks.
