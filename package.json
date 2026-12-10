@@ -1,0 +1,22 @@
+{
+  "name": "reachinbox-email-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ReachInbox Email Scheduler - Full-Stack Campaign Scheduling Platform with BullMQ, Redis, PostgreSQL/Prisma, Nodemailer, Slack, and Elasticsearch",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:worker": "npm --prefix backend run dev:worker",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "lint": "npm --prefix frontend run lint",
+    "prisma:validate": "npm --prefix backend run prisma:validate",
+    "prisma:generate": "npm --prefix backend run prisma:generate",
+    "prisma:migrate:status": "npm --prefix backend run prisma:migrate:status"
+  }
+}
+

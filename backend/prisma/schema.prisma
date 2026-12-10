@@ -1,0 +1,287 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
+  PAUSED
+}
+
+enum EmailStatus {
+  PENDING
+  SCHEDULED
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum DeliveryAttemptStatus {
+  STARTED
+  SENT
+  RETRYABLE_ERROR
+  PERMANENT_ERROR
+  DEFERRED_RATE_LIMIT
+  AMBIGUOUS_CRASH
+}
+
+enum RateLimitEventType {
+  HOURLY_LIMIT_REACHED
+  MIN_DELAY_DEFERRED
+  SLACK_ALERT_SENT
+  SLACK_ALERT_FAILED
+}
+
+enum OutboxAggregateType {
+  EMAIL_SCHEDULE
+  ELASTICSEARCH_INDEX
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+enum LeadSource {
+  CSV
+  TXT
+  MANUAL
+}
+
+enum OAuthProvider {
+  GOOGLE
+  SLACK
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  googleId  String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  senderAccounts   SenderAccount[]
+  oauthConnections OAuthConnection[]
+  slackIntegration SlackIntegration?
+  leads            Lead[]
+  campaigns        EmailCampaign[]
+  emails           Email[]
+  rateLimitEvents  RateLimitEvent[]
+}
+
+model SenderAccount {
+  id         String   @id @default(uuid())
+  userId     String
+  email      String
+  name       String?
+  provider   String   @default("SMTP")
+  smtpHost   String?
+  smtpPort   Int?
+  smtpUser   String?
+  isDefault  Boolean  @default(false)
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns EmailCampaign[]
+  emails    Email[]
+
+  @@unique([userId, email])
+  @@index([userId])
+}
+
+model OAuthConnection {
+  id                String        @id @default(uuid())
+  userId            String
+  provider          OAuthProvider
+  providerAccountId String
+  scope             String?
+  expiresAt         DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model SlackIntegration {
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  teamId            String
+  teamName          String?
+  channelId         String
+  channelName       String?
+  encryptedBotToken String
+  tokenIv           String
+  tokenAuthTag      String
+  botUserId         String?
+  isActive          Boolean   @default(true)
+  lastNotifiedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+}
+
+model Lead {
+  id        String     @id @default(uuid())
+  userId    String
+  email     String
+  firstName String?
+  lastName  String?
+  company   String?
+  metadata  Json?
+  source    LeadSource @default(CSV)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emails Email[]
+
+  @@unique([userId, email])
+  @@index([userId, createdAt])
+}
+
+model EmailCampaign {
+  id              String         @id @default(uuid())
+  userId          String
+  senderAccountId String?
+  name            String
+  subject         String
+  body            String
+  status          CampaignStatus @default(DRAFT)
+  startTime       DateTime
+  delaySeconds    Int            @default(2)
+  hourlyLimit     Int            @default(100)
+  totalRecipients Int            @default(0)
+  scheduledAt     DateTime?
+  completedAt     DateTime?
+  idempotencyKey  String?        @unique
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  senderAccount   SenderAccount?   @relation(fields: [senderAccountId], references: [id], onDelete: SetNull)
+  emails          Email[]
+  rateLimitEvents RateLimitEvent[]
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+}
+
+model Email {
+  id                 String      @id @default(uuid())
+  userId             String
+  campaignId         String
+  leadId             String?
+  senderAccountId    String?
+  recipientEmail     String
+  subject            String
+  body               String
+  status             EmailStatus @default(PENDING)
+  scheduledFor       DateTime
+  sentAt             DateTime?
+  failedAt           DateTime?
+  sequenceNumber     Int         @default(0)
+  bullmqJobId        String?     @unique
+  idempotencyKey     String      @unique
+  providerMessageId  String?
+  etherealPreviewUrl String?
+  errorMessage       String?
+  attemptCount       Int         @default(0)
+  maxAttempts        Int         @default(3)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign        EmailCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead            Lead?                  @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  senderAccount   SenderAccount?         @relation(fields: [senderAccountId], references: [id], onDelete: SetNull)
+  attempts        EmailDeliveryAttempt[]
+  rateLimitEvents RateLimitEvent[]
+
+  @@unique([campaignId, recipientEmail])
+  @@index([userId, status, scheduledFor])
+  @@index([campaignId, status])
+  @@index([recipientEmail])
+}
+
+model EmailDeliveryAttempt {
+  id                 String                @id @default(uuid())
+  emailId            String
+  attemptNumber      Int
+  status             DeliveryAttemptStatus
+  workerId           String?
+  providerMessageId  String?
+  etherealPreviewUrl String?
+  errorCode          String?
+  errorMessage       String?
+  startedAt          DateTime              @default(now())
+  finishedAt         DateTime?
+
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@index([emailId, attemptNumber])
+}
+
+model RateLimitEvent {
+  id            String             @id @default(uuid())
+  userId        String
+  campaignId    String?
+  emailId       String?
+  eventType     RateLimitEventType
+  windowKey     String
+  limitValue    Int
+  currentCount  Int
+  deferredUntil DateTime?
+  details       String?
+  createdAt     DateTime           @default(now())
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaign EmailCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  email    Email?         @relation(fields: [emailId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([windowKey])
+}
+
+model OutboxEvent {
+  id             String              @id @default(uuid())
+  aggregateType  OutboxAggregateType
+  aggregateId    String
+  eventType      String
+  payload        Json
+  status         OutboxStatus        @default(PENDING)
+  idempotencyKey String              @unique
+  retryCount     Int                 @default(0)
+  maxRetries     Int                 @default(10)
+  nextRetryAt    DateTime            @default(now())
+  publishedAt    DateTime?
+  lastError      String?
+  lockedAt       DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, nextRetryAt])
+  @@index([aggregateType, aggregateId])
+}
+
