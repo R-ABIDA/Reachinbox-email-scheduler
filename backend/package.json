@@ -2,7 +2,7 @@
   "name": "reachinbox-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "ReachInbox Email Scheduler Backend API & BullMQ Worker",
+  "description": "ReachInbox Email Scheduler Backend API & BullMQ Worker", 
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
