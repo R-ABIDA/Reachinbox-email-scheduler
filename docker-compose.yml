@@ -50,6 +50,7 @@ services:
       timeout: 10s
       retries: 10
 
+
 volumes:
   postgres_data:
   redis_data:
